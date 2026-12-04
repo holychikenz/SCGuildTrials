@@ -373,6 +373,30 @@ production figure of `0.15` turned out to be a value the game grants at no level
 all. `research/community-buffs.md` has the dump, the ladder, and the one open
 question that would cost 16% of every gathering rate if it goes the wrong way.
 
+### Dragon patch (test server 2026-12-04): assumptions
+
+`config.PATCH_DRAGON = True` (this branch only) applies the patch notes:
+trial base success **80% → 70%**, plus the new **Challenge Success** stat.
+`GUILD_PATCH_DRAGON=0` (env) restores the live model bit for bit; the test
+suite runs that way (`tests/conftest.py`), and `tests/test_dragon_patch.py`
+covers the patch, including `research/calibrate.py`'s mirror of the model. Values come from the 2026-12-04
+test-server dump: tools `0.02×{1,1.5,2,3,4,5,6,7}` Cheese→Celestial (per
+level 2% of base), tops/bottoms 0.05, capes 0.02 (★ 0.0232), family pieces 0.03.
+
+- [U] Challenge Success is **added to successBonus inside** the base bracket:
+  `0.7 × (1 + levelBonus + successBonus + challenge)`. The alternative (added after
+  the 0.7) is one line: `CHALLENGE_SUCCESS_SCALE = 1 / SUCCESS_BASE`.
+- [U] An enhancer's enhancing success and its new enhancing Challenge Success both apply.
+- [U] The pre-gear fallback (no gear column) credits Challenge Success at the same
+  assumed levels as its other constants: tools +7 (Holy/Celestial by the checkbox),
+  family piece +7, cape +3, each ticked top/bottom +7.
+- [U] An imputed (unseen) cape gets the flat +3 cape value, because the cape
+  imputation is a pooled speed, not a level.
+- Alchemy ("Bell Farming") needs nothing special: its alembic, garments, Chance Cape
+  and Enchanted Gloves carry `alchemyChallengeSuccess`, mapped like every other skill.
+- Unmodelled: skilling talisman Challenge Success lines; the 70% base also applies to
+  Labyrinth skilling rooms (cowstuff, not here).
+
 ### The buff-level selector, and the bound it carries
 
 The site optimises at **level 1** (`config.COMMUNITY_BUFF_LEVEL`; the guild's real
