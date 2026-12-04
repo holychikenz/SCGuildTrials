@@ -1,3 +1,9 @@
+import os
+
+# The suite pins the LIVE trial model; tests/test_dragon_patch.py switches the Dragon
+# patch on per test. Set before any src import, because config reads it at import.
+os.environ.setdefault("GUILD_PATCH_DRAGON", "0")
+
 import pytest
 
 from src import identity

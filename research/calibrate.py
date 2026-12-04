@@ -641,15 +641,20 @@ def _perturbed_tool_terms(
                 return bonus
     # The manual tab's checkbox, at the assumed +7 — today's behaviour, and the
     # only path a gear-hider or a roster-less member ever takes.
+    level = enh(ASSUMED_GEAR)
+    # Dragon patch: the same draw prices the tool's Challenge Success (trials._tool_terms).
+    challenge = (config.CHALLENGE_SUCCESS_SCALE * _stat(
+        config.TOOL_CHALLENGE_SUCCESS["Celestial" if tool_checkbox else "Holy"], level)
+        if config.PATCH_DRAGON else 0.0)
     if skill == "Enhancing":
         return 0.0, _stat(
             TOOL_SUCCESS_CELESTIAL if tool_checkbox else TOOL_SUCCESS_HOLY,
-            enh(ASSUMED_GEAR),
-        )
+            level,
+        ) + challenge
     return _stat(
         TOOL_SPEED_CELESTIAL if tool_checkbox else TOOL_SPEED_HOLY,
-        enh(ASSUMED_GEAR),
-    ), 0.0
+        level,
+    ), challenge
 
 
 def _prepare_perturbed(
@@ -760,7 +765,8 @@ def _prepare_perturbed(
         )[column]
 
     if gear_terms is None:
-        speed = _stat(CAPE_SPEED, enh(ASSUMED_CAPE))
+        cape_level = enh(ASSUMED_CAPE)
+        speed = _stat(CAPE_SPEED, cape_level)
         efficiency = 0.0
         success_bonus = 0.0
     else:
@@ -779,13 +785,17 @@ def _prepare_perturbed(
     if skill == "Enhancing":
         success_bonus += tool_success
         if gear_terms is None:
-            speed += _stat(GLOVES_ENHANCING_SPEED, enh(ASSUMED_GEAR))
+            enh_gloves_level = enh(ASSUMED_GEAR)
+            speed += _stat(GLOVES_ENHANCING_SPEED, enh_gloves_level)
         speed += config.COMMUNITY_ENHANCING_SPEED_BUFF + buff_enhancing
         speed += config.HOUSE_ENHANCING_SPEED_PER_LEVEL * house_level
     else:
         speed += tool_speed
+        if config.PATCH_DRAGON:
+            success_bonus += tool_success
         if gear_terms is None:
-            efficiency += _stat(ARMOUR_EFFICIENCY, enh(ASSUMED_GEAR))
+            family_level = enh(ASSUMED_GEAR)
+            efficiency += _stat(ARMOUR_EFFICIENCY, family_level)
         efficiency += config.HOUSE_EFFICIENCY_PER_LEVEL * house_level
         if skill not in config.GATHERING_SKILLS:
             efficiency += (
@@ -793,10 +803,21 @@ def _prepare_perturbed(
             )
 
     if gear_terms is None:
+        garment_levels = []
         if top:
-            efficiency += _stat(ARMOUR_EFFICIENCY, enh(ASSUMED_GEAR))
+            garment_levels.append(enh(ASSUMED_GEAR))
+            efficiency += _stat(ARMOUR_EFFICIENCY, garment_levels[-1])
         if bot:
-            efficiency += _stat(ARMOUR_EFFICIENCY, enh(ASSUMED_GEAR))
+            garment_levels.append(enh(ASSUMED_GEAR))
+            efficiency += _stat(ARMOUR_EFFICIENCY, garment_levels[-1])
+        if config.PATCH_DRAGON:
+            # trials.member_bonuses' gear-None Challenge Success, at the levels drawn above.
+            # shortcut: Enhancing's gloves level is drawn as GLOVES speed, so it is reused here.
+            fam = family_level if skill != "Enhancing" else enh_gloves_level
+            success_bonus = config.CHALLENGE_SUCCESS_SCALE * (
+                _stat((0.02, 0.002), cape_level) + _stat((0.03, 0.0006), fam)
+                + sum(_stat((0.05, 0.001), lv) for lv in garment_levels)
+            ) + success_bonus   # trials sets this first, then adds the tool: same order
 
     # --- unmodelled gear: the neck, ring and earring slots -------------------
     # The sheet has no column for these, so the shipped model assumes every

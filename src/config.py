@@ -6,7 +6,14 @@ sheet layout changes, adjust the column map below and the structure guard in
 ``reader.py`` will catch the mismatch loudly.
 """
 
+import os
 from typing import NamedTuple, Optional
+
+# Dragon patch (test server 2026-12-04): trial base success 80% -> 70% and the new
+# Challenge Success stat. False restores the live model bit-for-bit. GUILD_PATCH_DRAGON=0
+# in the environment overrides it; the test suite pins the live model that way
+# (tests/conftest.py), and tests/test_dragon_patch.py covers the patch.
+PATCH_DRAGON = os.environ.get("GUILD_PATCH_DRAGON", "1") != "0"
 
 # --- Source spreadsheet -----------------------------------------------------
 SHEET_ID = "1b5_zID6K4WRaFXnBMJijSEXr_4l2gi40eFKxuvRJQAE"
@@ -1181,6 +1188,27 @@ TOOL_SPEED_CELESTIAL_PLUS7 = 1.2411
 TOOL_SUCCESS_HOLY_PLUS7 = 0.042552
 TOOL_SUCCESS_CELESTIAL_PLUS7 = 0.049644
 
+# --- Dragon patch (test server 2026-12-04): Challenge Success -----------------
+# <skill>ChallengeSuccess on tools, tops/bottoms, capes and family pieces raises
+# trial (and labyrinth) success only. Values from the 2026-12-04 test dump.
+# [U] It is ADDED to successBonus inside the BASE bracket. For the alternative
+# (added after the BASE multiplier) set CHALLENGE_SUCCESS_SCALE = 1 / SUCCESS_BASE:
+# BASE * (cs / BASE) == cs, so every challenge term below moves outside at once.
+CHALLENGE_SUCCESS_SCALE = 1.0
+# Tool tier (first word of the name) -> (base, per enhancement level).
+TOOL_CHALLENGE_SUCCESS = {
+    "Cheese": (0.02, 0.0004), "Verdant": (0.03, 0.0006), "Azure": (0.04, 0.0008),
+    "Burble": (0.06, 0.0012), "Crimson": (0.08, 0.0016), "Rainbow": (0.1, 0.002),
+    "Holy": (0.12, 0.0024), "Celestial": (0.14, 0.0028),
+}
+# Flat fallbacks for the pre-gear model, at the same assumed levels as its other
+# constants (tools/garments/family +7, cape +3).
+TOOL_CHALLENGE_HOLY_PLUS7 = 0.12 + 9.1 * 0.0024        # 0.14184
+TOOL_CHALLENGE_CELESTIAL_PLUS7 = 0.14 + 9.1 * 0.0028   # 0.16548
+GARMENT_CHALLENGE_PLUS7 = 0.05 + 9.1 * 0.001           # 0.0591, each of top / bottoms
+FAMILY_CHALLENGE_PLUS7 = 0.03 + 9.1 * 0.0006           # 0.03546
+CAPE_CHALLENGE_PLUS3 = 0.02 + 3.3 * 0.002              # 0.0266
+
 # --- The full tool catalogue, transcribed from research/item-stats.json ---
 # item name -> (SKILLS entry, model channel, base, per enhancement level).
 # effectiveStat = base + ENHANCEMENT_MULT_TABLE[level] * per, which is exactly
@@ -1321,15 +1349,17 @@ GLOVES_ENHANCING_SPEED_PLUS7 = 0.1182
 # tier fields hold the level). SuccessRate uses the effective level
 # (SkillLevel + BuildingSkillLevels) vs the difficulty level, floored at 0.05:
 #   delta = SkillLevel + BuildingSkillLevels - DifficultyLevel
-#   rate  = MAX(0.05, 0.8 * (1 + delta*0.005 + successBonus))  if delta >= 0
-#   rate  = MAX(0.05, 0.8 * (1 + delta*0.01  + successBonus))  if delta <  0
+#   rate  = MAX(0.05, BASE * (1 + delta*0.005 + successBonus))  if delta >= 0
+#   rate  = MAX(0.05, BASE * (1 + delta*0.01  + successBonus))  if delta <  0
+# BASE = 0.8, or 0.7 with PATCH_DRAGON; then successBonus also carries Challenge
+# Success (see the Dragon-patch block below).
 # For Enhancing, successBonus carries the EnhancingSuccessRate = enhancer tool
 # success (EnhancerBonus) + Observatory enhancing-success (0 in live data) +
 # achievement bonus (unmodelled → 0); see trials.member_bonuses.
 TIER_BASE_LEVEL = 100          # tierLevel(1) == DifficultyLevel(1)
 TIER_LEVEL_STEP = 10           # +10 per tier
 TIER_TARGET_PER_LEVEL = 400    # TotalWork(t) = DifficultyLevel(t) * 400
-SUCCESS_BASE = 0.8             # base success rate
+SUCCESS_BASE = 0.7 if PATCH_DRAGON else 0.8   # base success rate (Dragon patch: 70%)
 SUCCESS_FLOOR = 0.05           # MAX(0.05, ...): success never drops below 5%
 LEVEL_BONUS_POS = 0.005        # per-level bonus when effective level >= difficulty
 LEVEL_BONUS_NEG = 0.01         # per-level penalty when effective level <  difficulty
