@@ -599,7 +599,7 @@ def test_safety_swaps_respect_the_move_limit():
     assert len(moves) <= 2
 
 
-def test_safety_swaps_exhaust_the_free_pool_before_overriding_a_signup():
+def test_safety_swaps_exhaust_the_free_pool_before_overriding_a_signup(pre_dragon):
     # Phase 1 (uncommitted members only) is played out in full before any volunteer is
     # questioned, so the override-free run is exactly the leading stretch of the full
     # one. NB the flags are NOT sorted in general: phase 2's pool is a SUPERSET, so a

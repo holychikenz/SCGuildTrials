@@ -183,8 +183,8 @@ GEAR_STATS: dict[str, tuple[str, str, dict[str, tuple[float, float]]]] = {
 #
 # ``enhancingSuccess`` appears here for completeness and symmetry with
 # config.TOOL_STATS; no non-tool item carries it, so the ``success`` channel of a
-# resolved GearTerms is 0.0 on live data. With config.PATCH_DRAGON it carries the
-# per-skill Challenge Success of CHALLENGE_STATS below.
+# resolved GearTerms carries only the per-skill Challenge Success of
+# CHALLENGE_STATS below (Dragon patch).
 _ALL = tuple(config.SKILLS)
 _GATHERING = tuple(s for s in config.SKILLS if s in config.GATHERING_SKILLS)
 
@@ -230,8 +230,8 @@ STAT_CHANNELS: dict[str, tuple[tuple[str, ...], str]] = {
 }
 
 # Dragon patch (test dump 2026-12-04): the Challenge Success each catalogue item
-# gains, merged into GEAR_STATS's stats by _item_channels when config.PATCH_DRAGON.
-# Kept apart so GEAR_STATS stays the verbatim live transcription its test pins.
+# gains, merged into GEAR_STATS's stats by _item_channels.
+# Kept apart so GEAR_STATS stays the verbatim pre-patch transcription its test pins.
 _CS = lambda skills, base, per: {f"{k}ChallengeSuccess": (base, per) for k in skills}
 CHALLENGE_STATS: dict[str, dict[str, tuple[float, float]]] = {
     **{f"/items/{fam}_{piece}": _CS([sk], 0.05, 0.001)
@@ -319,9 +319,8 @@ def _item_channels(hrid: str) -> dict[str, dict[str, tuple[float, float]]]:
     """
     out: dict[str, dict[str, tuple[float, float]]] = {}
     stats = dict(GEAR_STATS[hrid][2])
-    if config.PATCH_DRAGON:
-        k = config.CHALLENGE_SUCCESS_SCALE
-        stats.update({st: (b * k, p * k) for st, (b, p) in CHALLENGE_STATS.get(hrid, {}).items()})
+    k = config.CHALLENGE_SUCCESS_SCALE
+    stats.update({st: (b * k, p * k) for st, (b, p) in CHALLENGE_STATS.get(hrid, {}).items()})
     for stat, (skills, channel) in ((s, STAT_CHANNELS[s]) for s in stats):
         base, per = stats[stat]
         for skill in skills:
@@ -852,7 +851,7 @@ def _pre_gear_terms(slot: str, skill: str, member) -> dict[str, float]:
     splitting it would invent a precision the old model did not have.
     """
     terms = _pre_gear_terms_live(slot, skill, member)
-    if config.PATCH_DRAGON and terms:
+    if terms:
         cs = {CAPE_SLOT: config.CAPE_CHALLENGE_PLUS3}.get(slot) or (
             config.FAMILY_CHALLENGE_PLUS7 if slot in FAMILY_SLOTS else
             config.GARMENT_CHALLENGE_PLUS7 if slot in GARMENT_SLOTS else 0.0)
@@ -862,7 +861,7 @@ def _pre_gear_terms(slot: str, skill: str, member) -> dict[str, float]:
 
 
 def _pre_gear_terms_live(slot: str, skill: str, member) -> dict[str, float]:
-    """The live (pre-Dragon-patch) body of :func:`_pre_gear_terms`."""
+    """The pre-Dragon-patch body of :func:`_pre_gear_terms` (no Challenge Success)."""
     if slot == CAPE_SLOT:
         return {"speed": config.CAPE_SPEED_PLUS3}
     if slot in FAMILY_SLOTS:
@@ -920,10 +919,9 @@ def _impute(
         if speed is None:
             speed = config.CAPE_SPEED_PLUS3
         out = {"speed": hook.cape_speed(speed)}
-        if config.PATCH_DRAGON:
-            # shortcut: the imputed cape is a pooled SPEED, not a level, so its Challenge
-            # Success is the flat +3 value; derive a level from the pool if it matters.
-            out["success"] = config.CHALLENGE_SUCCESS_SCALE * config.CAPE_CHALLENGE_PLUS3
+        # shortcut: the imputed cape is a pooled SPEED, not a level, so its Challenge
+        # Success is the flat +3 value; derive a level from the pool if it matters.
+        out["success"] = config.CHALLENGE_SUCCESS_SCALE * config.CAPE_CHALLENGE_PLUS3
         return out
 
     if policy == "impute-item":

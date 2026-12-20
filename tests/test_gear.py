@@ -157,7 +157,8 @@ def test_enhancers_garments_grant_speed_not_efficiency():
     """
     for hrid in ("/items/enhancers_top", "/items/enhancers_bottoms"):
         terms = gear.item_terms(hrid, "Enhancing", 7)
-        assert set(terms) == {"speed"}, (hrid, terms)
+        assert set(terms) == {"speed", "success"}, (hrid, terms)   # + Challenge Success
+        assert terms["success"] == pytest.approx(config.GARMENT_CHALLENGE_PLUS7)
 
 
 def test_the_generic_necklace_stats_reach_every_skill_including_enhancing():
@@ -689,7 +690,9 @@ def test_every_slice_switched_off_reproduces_the_pre_gear_constants(monkeypatch)
                        if skill in config.GATHERING_SKILLS else 0.0)
         assert speed == pytest.approx(want_speed, abs=1e-12), skill
         assert efficiency == pytest.approx(want_eff, abs=1e-12), skill
-        assert success == 0.0, skill
+        want_success = (config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7
+                        + 2 * config.GARMENT_CHALLENGE_PLUS7)   # Challenge Success
+        assert success == pytest.approx(want_success, abs=1e-12), skill
         assert gathering == pytest.approx(want_gather, abs=1e-12), skill
 
 

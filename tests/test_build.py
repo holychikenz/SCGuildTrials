@@ -526,7 +526,7 @@ def _restart_job(levels, level):
             "skills": list(GOLDEN_DRAW), "level": level}
 
 
-def test_each_restart_job_reproduces_that_restart_of_the_units_ensemble(monkeypatch):
+def test_each_restart_job_reproduces_that_restart_of_the_units_ensemble(monkeypatch, pre_dragon):
     """_compute_restart(i) must be EXACTLY restart i of the unit's own serial ensemble:
     same scorer inputs, same seed, same building and buff scopes."""
     from src import optimizer

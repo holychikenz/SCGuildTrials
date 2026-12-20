@@ -16,7 +16,7 @@ Model summary (per member ``m``, trial skill ``s``, tier ``t``)::
     effectiveTarget(t,N)= baseTarget(t) * (1 + 0.01*N) * TARGET_SCALE
     delta(m,s,t)        = level_m + guildBuildingLevels(s) - tierLevel(t)
     levelBonus          = delta*0.005 if delta >= 0 else delta*0.01
-    success(m,t)        = clamp(BASE * (1 + levelBonus + successBonus_m), 0, 1)   # BASE 0.8, 0.7 with PATCH_DRAGON
+    success(m,t)        = clamp(BASE * (1 + levelBonus + successBonus_m), 0, 1)   # BASE 0.7 (Dragon patch; 0.8 before)
     workPower(m)        = level_m * (1 + efficiency_m + shrineEfficiency)  # own level
     actionSeconds(m)    = baseActionSeconds / (1 + speed_m + shrineSpeed)
     rate(m,t)           = success(m,t) * floor(workPower(m)) / actionSeconds(m)
@@ -66,7 +66,7 @@ class MemberBonuses:
     level: Optional[int]        # resolved skill level (from the sheet column)
     speed: float                # summed speed bonus (fraction)
     efficiency: float           # summed efficiency bonus (fraction)
-    success_bonus: float        # additive success bonus (enhancing tool; + Challenge Success with PATCH_DRAGON)
+    success_bonus: float        # additive success bonus (enhancing tool + Challenge Success)
     tool: bool                  # celestial tool checkbox (else holy baseline)
     top: bool
     bot: bool
@@ -401,11 +401,10 @@ def tool_bonus(
     level = config.TOOL_ENHANCE_WHEN_UNKNOWN if enhance is None else enhance
     value = gear_model.effective_stat(base, per, level)
     speed, succ = (value, 0.0) if channel == "speed" else (0.0, value)
-    if config.PATCH_DRAGON:
-        # Every tool now also grants Challenge Success; an enhancer keeps its
-        # enhancing success too and the two add [U].
-        cb, cp = config.TOOL_CHALLENGE_SUCCESS[item.split()[0]]
-        succ += config.CHALLENGE_SUCCESS_SCALE * gear_model.effective_stat(cb, cp, level)
+    # Every tool also grants Challenge Success; an enhancer keeps its enhancing
+    # success too and the two add [U].
+    cb, cp = config.TOOL_CHALLENGE_SUCCESS[item.split()[0]]
+    succ += config.CHALLENGE_SUCCESS_SCALE * gear_model.effective_stat(cb, cp, level)
     return (speed, succ)
 
 
@@ -670,13 +669,11 @@ def _tool_terms(
                 return bonus
     # Steps 3 and 4: the manual tab's checkbox, which means Celestial (verified
     # 97% faithful against the roster) and otherwise Holy, both at the assumed +7.
-    challenge = 0.0
-    if config.PATCH_DRAGON:
-        challenge = config.CHALLENGE_SUCCESS_SCALE * (
-            config.TOOL_CHALLENGE_CELESTIAL_PLUS7
-            if tool_checkbox
-            else config.TOOL_CHALLENGE_HOLY_PLUS7
-        )
+    challenge = config.CHALLENGE_SUCCESS_SCALE * (
+        config.TOOL_CHALLENGE_CELESTIAL_PLUS7
+        if tool_checkbox
+        else config.TOOL_CHALLENGE_HOLY_PLUS7
+    )
     if _is_enhancing(skill):
         return (
             0.0,
@@ -844,14 +841,12 @@ def member_bonuses(
     if gear is None:
         speed = config.CAPE_SPEED_PLUS3  # +3 cape speed, everyone, every skill
         efficiency = 0.0
-        success_bonus = 0.0
-        if config.PATCH_DRAGON:
-            # The flat cape and family piece, plus each ticked garment, now also
-            # carry Challenge Success (same assumed levels as their other terms).
-            success_bonus = config.CHALLENGE_SUCCESS_SCALE * (
-                config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7
-                + config.GARMENT_CHALLENGE_PLUS7 * (bool(top) + bool(bot))
-            )
+        # The flat cape and family piece, plus each ticked garment, also carry
+        # Challenge Success (same assumed levels as their other terms).
+        success_bonus = config.CHALLENGE_SUCCESS_SCALE * (
+            config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7
+            + config.GARMENT_CHALLENGE_PLUS7 * (bool(top) + bool(bot))
+        )
     else:
         speed, efficiency, success_bonus, gathering = gear
 
@@ -871,8 +866,7 @@ def member_bonuses(
     else:
         # Tool grants SPEED (and, since the Dragon patch, Challenge Success).
         speed += tool_speed
-        if config.PATCH_DRAGON:
-            success_bonus += tool_success
+        success_bonus += tool_success
         if gear is None:
             # Family piece grants efficiency.
             efficiency += config.ARMOUR_EFFICIENCY_PLUS7

@@ -6,14 +6,7 @@ sheet layout changes, adjust the column map below and the structure guard in
 ``reader.py`` will catch the mismatch loudly.
 """
 
-import os
 from typing import NamedTuple, Optional
-
-# Dragon patch (test server 2026-12-04): trial base success 80% -> 70% and the new
-# Challenge Success stat. False restores the live model bit-for-bit. GUILD_PATCH_DRAGON=0
-# in the environment overrides it; the test suite pins the live model that way
-# (tests/conftest.py), and tests/test_dragon_patch.py covers the patch.
-PATCH_DRAGON = os.environ.get("GUILD_PATCH_DRAGON", "1") != "0"
 
 # --- Source spreadsheet -----------------------------------------------------
 SHEET_ID = "1b5_zID6K4WRaFXnBMJijSEXr_4l2gi40eFKxuvRJQAE"
@@ -1188,7 +1181,7 @@ TOOL_SPEED_CELESTIAL_PLUS7 = 1.2411
 TOOL_SUCCESS_HOLY_PLUS7 = 0.042552
 TOOL_SUCCESS_CELESTIAL_PLUS7 = 0.049644
 
-# --- Dragon patch (test server 2026-12-04): Challenge Success -----------------
+# --- Dragon patch (2026-12): Challenge Success ---------------------------------
 # <skill>ChallengeSuccess on tools, tops/bottoms, capes and family pieces raises
 # trial (and labyrinth) success only. Values from the 2026-12-04 test dump.
 # [U] It is ADDED to successBonus inside the BASE bracket. For the alternative
@@ -1351,15 +1344,15 @@ GLOVES_ENHANCING_SPEED_PLUS7 = 0.1182
 #   delta = SkillLevel + BuildingSkillLevels - DifficultyLevel
 #   rate  = MAX(0.05, BASE * (1 + delta*0.005 + successBonus))  if delta >= 0
 #   rate  = MAX(0.05, BASE * (1 + delta*0.01  + successBonus))  if delta <  0
-# BASE = 0.8, or 0.7 with PATCH_DRAGON; then successBonus also carries Challenge
-# Success (see the Dragon-patch block below).
+# BASE = 0.7 since the Dragon patch (0.8 before); successBonus also carries
+# Challenge Success (see the Dragon-patch block above).
 # For Enhancing, successBonus carries the EnhancingSuccessRate = enhancer tool
 # success (EnhancerBonus) + Observatory enhancing-success (0 in live data) +
 # achievement bonus (unmodelled → 0); see trials.member_bonuses.
 TIER_BASE_LEVEL = 100          # tierLevel(1) == DifficultyLevel(1)
 TIER_LEVEL_STEP = 10           # +10 per tier
 TIER_TARGET_PER_LEVEL = 400    # TotalWork(t) = DifficultyLevel(t) * 400
-SUCCESS_BASE = 0.7 if PATCH_DRAGON else 0.8   # base success rate (Dragon patch: 70%)
+SUCCESS_BASE = 0.7             # base success rate (Dragon patch: 80% -> 70%)
 SUCCESS_FLOOR = 0.05           # MAX(0.05, ...): success never drops below 5%
 LEVEL_BONUS_POS = 0.005        # per-level bonus when effective level >= difficulty
 LEVEL_BONUS_NEG = 0.01         # per-level penalty when effective level <  difficulty

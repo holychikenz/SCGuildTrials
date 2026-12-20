@@ -1,12 +1,17 @@
-import os
-
-# The suite pins the LIVE trial model; tests/test_dragon_patch.py switches the Dragon
-# patch on per test. Set before any src import, because config reads it at import.
-os.environ.setdefault("GUILD_PATCH_DRAGON", "0")
-
 import pytest
 
 from src import identity
+
+
+@pytest.fixture
+def pre_dragon(monkeypatch):
+    """The pre-Dragon-patch trial model (80% base, no Challenge Success), for the
+    goldens and scenarios whose fixtures were tuned to it. Adding 0.0 is exact, so
+    the old numbers come back bit for bit."""
+    from src import config
+
+    monkeypatch.setattr(config, "SUCCESS_BASE", 0.8)
+    monkeypatch.setattr(config, "CHALLENGE_SUCCESS_SCALE", 0.0)
 
 
 @pytest.fixture(autouse=True)
