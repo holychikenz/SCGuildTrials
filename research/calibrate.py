@@ -869,7 +869,8 @@ def _prepare_perturbed(
     if gear_terms is not None:
         base_double = trials.double_chance(skill, gear_gathering)
         double = 1 + base_double
-        if base_double > 0:
+        # The community buff is gathering-only; an Explorer's piece doubles any skill.
+        if base_double > 0 and skill in config.GATHERING_SKILLS:
             double = max(1.0, double + buff_gathering)
     else:
         double = 1 + trials.double_chance(skill)

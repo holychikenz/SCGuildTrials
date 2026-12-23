@@ -86,8 +86,9 @@ class MemberBonuses:
     # :func:`_prepare_member` adds them at the point of use.
     shrine_speed: float = 0.0
     shrine_efficiency: float = 0.0
-    # The member's own gatheringQuantity, from :mod:`src.gear` — the rings and
-    # earrings they actually wear, in place of the flat config.GEAR_DOUBLE_CHANCE.
+    # The member's own doubling gear, from :mod:`src.gear` — gatheringQuantity on the
+    # rings and earrings they actually wear, in place of the flat
+    # config.GEAR_DOUBLE_CHANCE, plus the Explorer's pieces' double progress (any skill).
     #
     # None means "no per-item gear for this member+skill", which is the whole
     # build while config.GEAR_SOURCE_ENABLED is off, and :func:`double_chance`
@@ -120,12 +121,13 @@ def double_chance(skill: str, gear_gathering: Optional[float] = None) -> float:
     """Labyrinth-style doubleProgressChance for a member on ``skill``.
 
     While the community gathering buff is live, gathering skills carry the buff
-    plus the member's own gatheringQuantity gear; every other family carries 0.
+    plus the member's own doubling gear; every other family carries only the
+    Explorer's pieces' double progress, usually 0.
     Scales work rate by ``(1 + double_chance)`` in :func:`rate`, per the lab-sim
     formula (research/trial-messages.md).
 
     ``gear_gathering`` is the member's OWN term, resolved by :mod:`src.gear` from
-    the rings and earrings they actually wear. None — the whole build while
+    the rings, earrings and Explorer's pieces they actually wear. None — the whole build while
     ``config.GEAR_SOURCE_ENABLED`` is off — restores the flat composed
     ``config.DOUBLE_CHANCE``, which carries the ~+5% ``GEAR_DOUBLE_CHANCE``
     working assumption this argument exists to replace.
@@ -139,7 +141,8 @@ def double_chance(skill: str, gear_gathering: Optional[float] = None) -> float:
     community buff, which the flat constant could not do.
     """
     if not _is_gathering(skill):
-        return 0.0
+        # Only the Explorer's pieces' skillingChallengeDoubleProgress gets here.
+        return gear_gathering or 0.0
     if gear_gathering is None:
         # Evaluated as ONE expression, exactly as it always was. Do not decompose
         # config.DOUBLE_CHANCE into its two addends and re-add them here: it is a
@@ -1048,8 +1051,8 @@ def rate(
 
     Follows the lab-sim formula
     ``rate = success * (1 + doubleChance) * floor(workPower) / actionSeconds``.
-    The doubling chance is non-zero only for gathering skills while the
-    community gathering buff is live (see :func:`double_chance`). The guild
+    The doubling chance is the community gathering buff and gathering gear on
+    gathering skills, plus Explorer's gear on any (see :func:`double_chance`). The guild
     building's skill levels raise the success term only, never work power. A
     member with no usable level in the skill contributes 0 — a guild building
     cannot conjure a party from members who have not trained the skill.

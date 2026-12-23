@@ -4928,6 +4928,7 @@ def _resolve_guild_gear(
         audit.refused_statistics.append("garment mean level")
     for hrid in sorted(gear_model.GEAR_STATS):
         if (gear_model.SLOT_OF[hrid] in gear_model.FAMILY_SLOTS
+                and hrid not in gear_model.EXPLORER_STATS   # never imputed
                 and hrid not in stats.family_level):
             audit.refused_statistics.append(gear_model.NAME_OF[hrid])
 

@@ -392,6 +392,10 @@ level 2% of base), tops/bottoms 0.05, capes 0.02 (★ 0.0232), family pieces 0.0
   imputation is a pooled speed, not a level.
 - Alchemy ("Bell Farming") needs nothing special: its alembic, garments, Chance Cape
   and Enchanted Gloves carry `alchemyChallengeSuccess`, mapped like every other skill.
+- Explorer's Boots, Gloves, Hat and Watch (and ★) are priced when the gear column shows
+  them, never assumed for a member who does not; their values are from the 2026-12-22 dump.
+- [U] Their `skillingChallengeDoubleProgress` is a doubling chance on **all ten** skills, so
+  pieces in different slots stack; it adds to the gathering buff's. Read off the stat's name.
 - Unmodelled: skilling talisman Challenge Success lines; the 70% base also applies to
   Labyrinth skilling rooms (cowstuff, not here).
 
