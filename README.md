@@ -394,8 +394,9 @@ level 2% of base), tops/bottoms 0.05, capes 0.02 (★ 0.0232), family pieces 0.0
   and Enchanted Gloves carry `alchemyChallengeSuccess`, mapped like every other skill.
 - Explorer's Boots, Gloves, Hat and Watch (and ★) are priced when the gear column shows
   them, never assumed for a member who does not; their values are from the 2026-12-22 dump.
-- [U] Their `skillingChallengeDoubleProgress` is a doubling chance on **all ten** skills, so
-  pieces in different slots stack; it adds to the gathering buff's. Read off the stat's name.
+- Their `skillingChallengeDoubleProgress` is a doubling chance on **all ten** skills, and
+  pieces in different slots stack (confirmed by Morgan, 2026-12-23: a stat that names no skill
+  is generic). [U] It adds to the gathering buff's.
 - Unmodelled: skilling talisman Challenge Success lines; the 70% base also applies to
   Labyrinth skilling rooms (cowstuff, not here).
 

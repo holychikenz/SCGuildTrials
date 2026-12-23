@@ -228,7 +228,7 @@ STAT_CHANNELS: dict[str, tuple[tuple[str, ...], str]] = {
     "alchemyChallengeSuccess": (("Bell Farming",), "success"),
     "enhancingChallengeSuccess": (("Enhancing",), "success"),
     # Dragon patch: a chance to double progress. Generic like skillingSpeed, so a piece
-    # helps skills it is not made for [U: read off the name; the dump has no description].
+    # helps skills it is not made for, and slots stack (confirmed by Morgan, 2026-12-23).
     "skillingChallengeDoubleProgress": (_ALL, "double"),
 }
 
