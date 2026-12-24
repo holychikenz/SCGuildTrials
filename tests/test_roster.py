@@ -361,7 +361,7 @@ def _member(name, level=100, tool=False, top=False, bot=False, house=4):
 
 
 # --- the golden: the rollback's proof ---------------------------------------
-def test_roster_disabled_reproduces_the_golden_week(monkeypatch):
+def test_roster_disabled_reproduces_the_golden_week(monkeypatch, pre_dragon):
     """ROSTER_SOURCE_ENABLED = False must reproduce the pre-roster week EXACTLY.
 
     Compared with ``==`` against a golden generated from the pre-change commit

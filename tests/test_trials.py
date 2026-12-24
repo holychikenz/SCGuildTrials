@@ -65,7 +65,10 @@ def test_bonuses_baseline_no_checkboxes():
     assert b.efficiency == pytest.approx(
         config.ARMOUR_EFFICIENCY_PLUS7 + config.HOUSE_EFFICIENCY
     )
-    assert b.success_bonus == 0.0
+    # Challenge Success: flat cape + family piece + Holy tool.
+    assert b.success_bonus == pytest.approx(
+        config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7 + config.TOOL_CHALLENGE_HOLY_PLUS7
+    )
 
 
 def test_bonuses_all_checkboxes_use_celestial_and_stack_armour():
@@ -83,7 +86,10 @@ def test_bonuses_all_checkboxes_use_celestial_and_stack_armour():
     assert b.efficiency == pytest.approx(
         3 * config.ARMOUR_EFFICIENCY_PLUS7 + config.HOUSE_EFFICIENCY
     )
-    assert b.success_bonus == 0.0
+    assert b.success_bonus == pytest.approx(
+        config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7 + 2 * config.GARMENT_CHALLENGE_PLUS7
+        + config.TOOL_CHALLENGE_CELESTIAL_PLUS7
+    )
 
 
 def test_enhancing_special_case_tool_is_success_gloves_are_speed():
@@ -91,7 +97,9 @@ def test_enhancing_special_case_tool_is_success_gloves_are_speed():
     m = _member("Enh", {"Enhancing": 110})
     b = trials.member_bonuses(m, "Enhancing")
 
-    assert b.success_bonus == pytest.approx(config.TOOL_SUCCESS_HOLY_PLUS7)
+    assert b.success_bonus == pytest.approx(
+        config.TOOL_SUCCESS_HOLY_PLUS7 + config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7 + config.TOOL_CHALLENGE_HOLY_PLUS7
+    )
     # Speed = cape + enhancing gloves speed + community enhancing-speed buff +
     # the level-4 enhancing house (Observatory); NOT a tool speed term.
     assert b.speed == pytest.approx(
@@ -108,7 +116,10 @@ def test_enhancing_special_case_tool_is_success_gloves_are_speed():
 def test_enhancing_celestial_tool_success():
     m = _member("Enh", {"Enhancing": 110}, {"Enhancing": (True, False, False)})
     b = trials.member_bonuses(m, "Enhancing")
-    assert b.success_bonus == pytest.approx(config.TOOL_SUCCESS_CELESTIAL_PLUS7)
+    assert b.success_bonus == pytest.approx(
+        config.TOOL_SUCCESS_CELESTIAL_PLUS7 + config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7
+        + config.TOOL_CHALLENGE_CELESTIAL_PLUS7
+    )
 
 
 def test_trial_skill_to_sheet_column_mapping():
@@ -166,7 +177,7 @@ def test_alchemy_rate_uses_bell_farming_column():
     b = trials.member_bonuses(m, "Alchemy")
     sh_speed, sh_eff = trials.guild_shrine_bonuses()
     expected = (
-        trials.success(120, 1, 0.0)
+        trials.success(120, 1, b.success_bonus)
         * math.floor(120 * (1 + b.efficiency + sh_eff))
         / (config.ACTION_SECONDS_DEFAULT / (1 + b.speed + sh_speed))
     )
@@ -190,9 +201,9 @@ def test_success_clamped_to_one_at_large_positive_bonus():
 
 
 def test_success_matches_formula_midrange():
-    # level 120, tier 1 (tierLevel 100): delta +20 -> 0.8*(1+0.1) = 0.88.
+    # level 120, tier 1 (tierLevel 100): delta +20 -> 0.7*(1+0.1) = 0.77.
     s = trials.success(level=120, tier=1, success_bonus=0.0)
-    assert s == pytest.approx(0.8 * (1 + 20 * 0.005))
+    assert s == pytest.approx(0.7 * (1 + 20 * 0.005))
 
 
 def test_building_skill_levels_added_to_effective_level():
@@ -318,7 +329,8 @@ def test_guild_building_raises_rate_via_success_only(monkeypatch):
     before = trials.rate(m, "Brewing", 1)
     monkeypatch.setitem(config.GUILD_BUILDING_LEVELS, "Brewing", 10)
     after = trials.rate(m, "Brewing", 1)
-    expected_ratio = trials.success(100, 1, 0.0, 20) / trials.success(100, 1, 0.0)
+    sb = trials.member_bonuses(m, "Brewing").success_bonus
+    expected_ratio = trials.success(100, 1, sb, 20) / trials.success(100, 1, sb)
     assert after == pytest.approx(before * expected_ratio)
     assert after > before
 
@@ -373,7 +385,7 @@ def test_upgrade_cost_comes_from_the_game_cost_curve():
     assert trials.guild_building_upgrade_cost(21) is None
 
 
-def test_simulate_race_override_does_not_touch_config():
+def test_simulate_race_override_does_not_touch_config(pre_dragon):
     # The probe must price a hypothetical without mutating global state.
     party = [_member(f"M{i}", {"Brewing": 113}) for i in range(10)]
     before = trials.simulate_race(party, "Brewing").tier_reached
@@ -409,7 +421,7 @@ def test_payback_converts_a_lump_sum_into_draws_and_weeks():
     assert trials.upgrade_payback_weeks(None, 100) is None
 
 
-def test_probe_prices_the_single_step_on_expected_points():
+def test_probe_prices_the_single_step_on_expected_points(pre_dragon):
     # Ten members at level 113 sit on the tier-8/9 edge: the first level carries
     # the big step, so the best-rate buy is k* = 1 and the gain is the difference
     # in EXPECTED points.
@@ -627,7 +639,7 @@ def test_rate_matches_manual_computation():
     b = trials.member_bonuses(m, "Foraging")
     sh_speed, sh_eff = trials.guild_shrine_bonuses()
     expected = (
-        trials.success(120, 1, 0.0)
+        trials.success(120, 1, b.success_bonus)
         * (1 + config.DOUBLE_CHANCE)
         * math.floor(120 * (1 + b.efficiency + sh_eff))
         / (config.ACTION_SECONDS_DEFAULT / (1 + b.speed + sh_speed))
@@ -653,7 +665,7 @@ def test_gathering_rate_scales_by_double_chance():
     b = trials.member_bonuses(m, "Woodcutting")
     sh_speed, sh_eff = trials.guild_shrine_bonuses()
     base = (
-        trials.success(120, 1, 0.0)
+        trials.success(120, 1, b.success_bonus)
         * math.floor(120 * (1 + b.efficiency + sh_eff))
         / (config.ACTION_SECONDS_DEFAULT / (1 + b.speed + sh_speed))
     )
@@ -1209,7 +1221,7 @@ def test_expected_points_reduces_to_the_deterministic_score_as_sigma_vanishes(
     )
 
 
-def test_expected_points_is_below_the_deterministic_score_on_a_knife_edge():
+def test_expected_points_is_below_the_deterministic_score_on_a_knife_edge(pre_dragon):
     """The whole reason this exists.
 
     A lineup that banks its tier with seconds to spare is a coin flip, and the
@@ -2033,13 +2045,13 @@ def _roster_member(name="r1", skill="Milking", level=110, item=None, enhance=Non
 def test_tool_table_reproduces_the_four_shipped_constants_at_plus7():
     """Exact ==, not approx: a one-ULP change reshuffles every party."""
     assert trials.tool_bonus("Milking", "Holy Brush", 7) == (
-        config.TOOL_SPEED_HOLY_PLUS7, 0.0)
+        config.TOOL_SPEED_HOLY_PLUS7, config.TOOL_CHALLENGE_HOLY_PLUS7)
     assert trials.tool_bonus("Milking", "Celestial Brush", 7) == (
-        config.TOOL_SPEED_CELESTIAL_PLUS7, 0.0)
+        config.TOOL_SPEED_CELESTIAL_PLUS7, config.TOOL_CHALLENGE_CELESTIAL_PLUS7)
     assert trials.tool_bonus("Enhancing", "Holy Enhancer", 7) == (
-        0.0, config.TOOL_SUCCESS_HOLY_PLUS7)
+        0.0, config.TOOL_SUCCESS_HOLY_PLUS7 + config.TOOL_CHALLENGE_HOLY_PLUS7)
     assert trials.tool_bonus("Enhancing", "Celestial Enhancer", 7) == (
-        0.0, config.TOOL_SUCCESS_CELESTIAL_PLUS7)
+        0.0, config.TOOL_SUCCESS_CELESTIAL_PLUS7 + config.TOOL_CHALLENGE_CELESTIAL_PLUS7)
 
 
 def test_tool_table_matches_item_stats_json():
@@ -2101,8 +2113,9 @@ def test_tool_table_carries_no_loot_or_xp_stats():
         assert channel in ("speed", "success"), name
         assert skill in config.SKILLS, name
     # Celestial tools grant all three stats; only the speed one is here, and a
-    # Celestial Brush priced at +0 must be its speed base, not its rare-find one.
-    assert trials.tool_bonus("Milking", "Celestial Brush", 0) == (1.05, 0.0)
+    # Celestial Brush priced at +0 must be its speed base, not its rare-find one
+    # (plus its Challenge Success base).
+    assert trials.tool_bonus("Milking", "Celestial Brush", 0) == (1.05, 0.14)
 
 
 def test_rainbow_tool_is_priced_between_burble_and_holy():
@@ -2122,21 +2135,21 @@ def test_enhancing_tool_feeds_success_not_speed():
 
 
 def test_enhancement_level_zero_is_the_base_stat():
-    assert trials.tool_bonus("Milking", "Holy Brush", 0) == (0.9, 0.0)
+    assert trials.tool_bonus("Milking", "Holy Brush", 0) == (0.9, 0.12)
 
 
 def test_enhancement_level_is_clamped_to_the_table():
     top = trials.tool_bonus("Milking", "Holy Brush", 20)
     assert trials.tool_bonus("Milking", "Holy Brush", 99) == top
-    assert trials.tool_bonus("Milking", "Holy Brush", -5) == (0.9, 0.0)
+    assert trials.tool_bonus("Milking", "Holy Brush", -5) == (0.9, 0.12)
 
 
 def test_blank_enhancement_uses_the_configured_default(monkeypatch):
     monkeypatch.setattr(config, "TOOL_ENHANCE_WHEN_UNKNOWN", 0)
-    assert trials.tool_bonus("Milking", "Holy Brush", None) == (0.9, 0.0)
+    assert trials.tool_bonus("Milking", "Holy Brush", None) == (0.9, 0.12)
     monkeypatch.setattr(config, "TOOL_ENHANCE_WHEN_UNKNOWN", 7)
     assert trials.tool_bonus("Milking", "Holy Brush", None) == (
-        config.TOOL_SPEED_HOLY_PLUS7, 0.0)
+        config.TOOL_SPEED_HOLY_PLUS7, config.TOOL_CHALLENGE_HOLY_PLUS7)
 
 
 def test_unknown_tool_item_returns_none_rather_than_guessing_a_tier():
@@ -2195,8 +2208,9 @@ def test_unknown_tool_item_falls_back_to_the_checkbox_in_the_hot_path():
 def test_enhancing_roster_tool_feeds_success_not_speed():
     m = _roster_member(skill="Enhancing", item="Rainbow Enhancer", enhance=6)
     b = trials.member_bonuses(m, "Enhancing")
-    assert b.success_bonus == trials.tool_bonus(
-        "Enhancing", "Rainbow Enhancer", 6)[1]
+    # The flat cape and family piece add their Challenge Success on top.
+    assert b.success_bonus == pytest.approx(trials.tool_bonus(
+        "Enhancing", "Rainbow Enhancer", 6)[1] + config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7)
 
 
 # --- the tool audit ---------------------------------------------------------

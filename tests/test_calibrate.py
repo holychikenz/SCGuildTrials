@@ -142,7 +142,7 @@ def test_unperturbed_prepare_uses_the_members_own_shrine_levels():
 
 
 # --- provenance: what stops being drawn, and what does not ------------------
-def test_respect_provenance_retires_the_observed_tool_enhancement():
+def test_respect_provenance_retires_the_observed_tool_enhancement(pre_dragon):
     """An OBSERVED enhancement level is data. Drawing it prices a known quantity.
 
     Enhancing is the sharp case: the tool is the ONLY contributor to

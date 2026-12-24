@@ -60,22 +60,23 @@ def _regenerate_from_catalogue() -> dict:
 
 def test_gear_table_matches_item_stats_json():
     """Transcription is checked, not trusted. Twin of test_tool_table_*."""
-    assert gear.GEAR_STATS == _regenerate_from_catalogue()
+    pre_patch = {h: v for h, v in gear.GEAR_STATS.items() if h not in gear.EXPLORER_STATS}
+    assert pre_patch == _regenerate_from_catalogue()
 
 
 def test_gear_table_is_the_expected_size():
-    """39 items: 8 capes, 10 tops, 10 bottoms, 4 family pieces, 7 accessories.
+    """47 items: 8 capes, 10 tops, 10 bottoms, 4 family pieces, 8 Explorer's, 7 accessories.
 
     A bare count, so that an item quietly vanishing from the table shows up here
     rather than as a member losing a bonus nobody was looking at.
     """
-    assert len(gear.GEAR_STATS) == 39
+    assert len(gear.GEAR_STATS) == 47
     by_slot = {}
     for _, slot, _ in gear.GEAR_STATS.values():
         by_slot[slot] = by_slot.get(slot, 0) + 1
     assert by_slot == {
         "back": 8, "body": 10, "legs": 10,
-        "feet": 1, "head": 1, "off_hand": 1, "hands": 1,
+        "feet": 3, "head": 3, "off_hand": 3, "hands": 3,
         "neck": 3, "ring": 2, "earrings": 2,
     }
 
@@ -115,7 +116,7 @@ def test_the_four_family_pieces_tile_the_ten_skills():
     for skill in config.SKILLS:
         covering = [
             slot for slot in gear.FAMILY_SLOTS
-            if gear.ITEMS_IN_SLOT_FOR_SKILL.get((slot, skill))
+            if set(gear.ITEMS_IN_SLOT_FOR_SKILL.get((slot, skill), ())) - set(gear.EXPLORER_STATS)
         ]
         assert len(covering) == 1, (skill, covering)
 
@@ -157,7 +158,8 @@ def test_enhancers_garments_grant_speed_not_efficiency():
     """
     for hrid in ("/items/enhancers_top", "/items/enhancers_bottoms"):
         terms = gear.item_terms(hrid, "Enhancing", 7)
-        assert set(terms) == {"speed"}, (hrid, terms)
+        assert set(terms) == {"speed", "success"}, (hrid, terms)   # + Challenge Success
+        assert terms["success"] == pytest.approx(config.GARMENT_CHALLENGE_PLUS7)
 
 
 def test_the_generic_necklace_stats_reach_every_skill_including_enhancing():
@@ -689,7 +691,9 @@ def test_every_slice_switched_off_reproduces_the_pre_gear_constants(monkeypatch)
                        if skill in config.GATHERING_SKILLS else 0.0)
         assert speed == pytest.approx(want_speed, abs=1e-12), skill
         assert efficiency == pytest.approx(want_eff, abs=1e-12), skill
-        assert success == 0.0, skill
+        want_success = (config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7
+                        + 2 * config.GARMENT_CHALLENGE_PLUS7)   # Challenge Success
+        assert success == pytest.approx(want_success, abs=1e-12), skill
         assert gathering == pytest.approx(want_gather, abs=1e-12), skill
 
 

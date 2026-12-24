@@ -183,8 +183,8 @@ GEAR_STATS: dict[str, tuple[str, str, dict[str, tuple[float, float]]]] = {
 #
 # ``enhancingSuccess`` appears here for completeness and symmetry with
 # config.TOOL_STATS; no non-tool item carries it, so the ``success`` channel of a
-# resolved GearTerms is always 0.0 today. Kept because a future item may, and a
-# channel that exists in the table cannot be silently misapplied.
+# resolved GearTerms carries only the per-skill Challenge Success of
+# CHALLENGE_STATS below (Dragon patch).
 _ALL = tuple(config.SKILLS)
 _GATHERING = tuple(s for s in config.SKILLS if s in config.GATHERING_SKILLS)
 
@@ -216,7 +216,65 @@ STAT_CHANNELS: dict[str, tuple[tuple[str, ...], str]] = {
     "skillingEfficiency":      (_ALL,              "efficiency"),
     "gatheringQuantity":       (_GATHERING,        "gathering"),
     "enhancingSuccess":        (("Enhancing",),    "success"),
+    # Dragon patch: per-skill Challenge Success (trials and labyrinth only)
+    "milkingChallengeSuccess": (("Milking",), "success"),
+    "foragingChallengeSuccess": (("Foraging",), "success"),
+    "woodcuttingChallengeSuccess": (("Woodcutting",), "success"),
+    "cheesesmithingChallengeSuccess": (("C.Smithing",), "success"),
+    "craftingChallengeSuccess": (("Crafting",), "success"),
+    "tailoringChallengeSuccess": (("Tailoring",), "success"),
+    "cookingChallengeSuccess": (("Cooking",), "success"),
+    "brewingChallengeSuccess": (("Brewing",), "success"),
+    "alchemyChallengeSuccess": (("Bell Farming",), "success"),
+    "enhancingChallengeSuccess": (("Enhancing",), "success"),
+    # Dragon patch: a chance to double progress. Generic like skillingSpeed, so a piece
+    # helps skills it is not made for, and slots stack (confirmed by Morgan, 2026-12-23).
+    "skillingChallengeDoubleProgress": (_ALL, "double"),
 }
+
+# Dragon patch (test dump 2026-12-04): the Challenge Success each catalogue item
+# gains, merged into GEAR_STATS's stats by _item_channels.
+# Kept apart so GEAR_STATS stays the verbatim pre-patch transcription its test pins.
+_CS = lambda skills, base, per: {f"{k}ChallengeSuccess": (base, per) for k in skills}
+CHALLENGE_STATS: dict[str, dict[str, tuple[float, float]]] = {
+    **{f"/items/{fam}_{piece}": _CS([sk], 0.05, 0.001)
+       for fam, sk in (("alchemists", "alchemy"), ("brewers", "brewing"),
+                       ("cheesemakers", "cheesesmithing"), ("chefs", "cooking"),
+                       ("crafters", "crafting"), ("dairyhands", "milking"),
+                       ("enhancers", "enhancing"), ("foragers", "foraging"),
+                       ("lumberjacks", "woodcutting"), ("tailors", "tailoring"))
+       for piece in ("top", "bottoms")},
+    **{f"/items/{cape}{suffix}": _CS(sks, base, per)
+       for cape, sks in (("artificer_cape", ("cheesesmithing", "crafting", "tailoring")),
+                         ("chance_cape", ("alchemy", "enhancing")),
+                         ("culinary_cape", ("brewing", "cooking")),
+                         ("gatherer_cape", ("foraging", "milking", "woodcutting")))
+       for suffix, base, per in (("", 0.02, 0.002), ("_refined", 0.0232, 0.00232))},
+    "/items/collectors_boots": _CS(("foraging", "milking", "woodcutting"), 0.03, 0.0006),
+    "/items/enchanted_gloves": _CS(("alchemy", "enhancing"), 0.03, 0.0006),
+    "/items/eye_watch": _CS(("cheesesmithing", "crafting", "tailoring"), 0.03, 0.0006),
+    "/items/red_culinary_hat": _CS(("brewing", "cooking"), 0.03, 0.0006),
+}
+
+# The Explorer's pieces (Dragon patch, test dump 2026-12-22): crafted from the four
+# family pieces, same slots and skills. Kept apart for the same reason as
+# CHALLENGE_STATS, and because they are priced only when SEEN: _impute never assumes one.
+EXPLORER_STATS: dict[str, tuple[str, str, dict[str, tuple[float, float]]]] = {}
+for _piece, _slot, _sks in (("boots", "feet", ("foraging", "milking", "woodcutting")),
+                            ("gloves", "hands", ("alchemy", "enhancing")),
+                            ("hat", "head", ("brewing", "cooking")),
+                            ("watch", "off_hand", ("cheesesmithing", "crafting", "tailoring"))):
+    for _suffix, _star, _main, _cs, _double in (
+            ("", "", (0.15, 0.003), (0.06, 0.0012), (0.02, 0.0004)),
+            ("_refined", " ★", (0.162, 0.00324), (0.0648, 0.001296), (0.0216, 0.000432))):
+        _hrid = f"/items/explorers_{_piece}{_suffix}"
+        EXPLORER_STATS[_hrid] = (f"Explorer's {_piece.title()}{_star}", _slot, {
+            **{f"{s}{'Speed' if s == 'enhancing' else 'Efficiency'}": _main for s in _sks},
+            "skillingChallengeDoubleProgress": _double,
+        })
+        CHALLENGE_STATS[_hrid] = _CS(_sks, *_cs)
+GEAR_STATS.update(EXPLORER_STATS)
+del _piece, _slot, _sks, _suffix, _star, _main, _cs, _double, _hrid
 
 # ---------------------------------------------------------------------------
 # What an UNOBSERVED item in each slot is worth
@@ -283,10 +341,11 @@ def _item_channels(hrid: str) -> dict[str, dict[str, tuple[float, float]]]:
     new catalogue channel announces itself rather than being silently dropped.
     """
     out: dict[str, dict[str, tuple[float, float]]] = {}
-    for stat, (skills, channel) in (
-        (s, STAT_CHANNELS[s]) for s in GEAR_STATS[hrid][2]
-    ):
-        base, per = GEAR_STATS[hrid][2][stat]
+    stats = dict(GEAR_STATS[hrid][2])
+    k = config.CHALLENGE_SUCCESS_SCALE
+    stats.update({st: (b * k, p * k) for st, (b, p) in CHALLENGE_STATS.get(hrid, {}).items()})
+    for stat, (skills, channel) in ((s, STAT_CHANNELS[s]) for s in stats):
+        base, per = stats[stat]
         for skill in skills:
             out.setdefault(skill, {})[channel] = (base, per)
     return out
@@ -719,10 +778,15 @@ def resolve(
     out: dict[str, tuple[float, float, float, float]] = {}
 
     for skill in (skills if skills is not None else config.SKILLS):
-        terms = {"speed": 0.0, "efficiency": 0.0, "success": 0.0, "gathering": 0.0}
+        terms = {"speed": 0.0, "efficiency": 0.0, "success": 0.0, "gathering": 0.0,
+                 "double": 0.0}
         for slot, policy in SLOT_POLICY.items():
             candidates = ITEMS_IN_SLOT_FOR_SKILL.get((slot, skill), [])
-            if not candidates:
+            # The Explorer's pieces count only when seen. Their generic double progress
+            # puts them on skills their slot otherwise says nothing about.
+            assumable = [h for h in candidates if h not in EXPLORER_STATS]
+            if not assumable and not (
+                    _slot_enabled(slot) and any(h in cell for h in candidates)):
                 continue  # this slot has nothing to offer this skill
             if not _slot_enabled(slot):
                 # THIS SLICE IS SWITCHED OFF, AND OFF MEANS "AS IT WAS", NOT
@@ -766,7 +830,7 @@ def resolve(
                 _add(terms, item_terms(hrid, skill, level))
                 _bump(audit, "observed_by_slot", slot)
                 continue
-            imputed = _impute(slot, policy, skill, candidates, member, stats, hook)
+            imputed = _impute(slot, policy, skill, assumable, member, stats, hook)
             if imputed:
                 _add(terms, imputed)
                 _bump(audit, "imputed_by_slot", slot)
@@ -780,7 +844,8 @@ def resolve(
         if not config.GEAR_GATHERING_IN_RATE:
             terms["gathering"] = 0.0
         out[skill] = (
-            terms["speed"], terms["efficiency"], terms["success"], terms["gathering"]
+            terms["speed"], terms["efficiency"], terms["success"],
+            terms["gathering"] + terms["double"],   # both feed trials.double_chance
         )
     return out
 
@@ -814,6 +879,18 @@ def _pre_gear_terms(slot: str, skill: str, member) -> dict[str, float]:
     constant was a single lump for the pair and never distinguished them, so
     splitting it would invent a precision the old model did not have.
     """
+    terms = _pre_gear_terms_live(slot, skill, member)
+    if terms:
+        cs = {CAPE_SLOT: config.CAPE_CHALLENGE_PLUS3}.get(slot) or (
+            config.FAMILY_CHALLENGE_PLUS7 if slot in FAMILY_SLOTS else
+            config.GARMENT_CHALLENGE_PLUS7 if slot in GARMENT_SLOTS else 0.0)
+        if cs:
+            terms["success"] = config.CHALLENGE_SUCCESS_SCALE * cs
+    return terms
+
+
+def _pre_gear_terms_live(slot: str, skill: str, member) -> dict[str, float]:
+    """The pre-Dragon-patch body of :func:`_pre_gear_terms` (no Challenge Success)."""
     if slot == CAPE_SLOT:
         return {"speed": config.CAPE_SPEED_PLUS3}
     if slot in FAMILY_SLOTS:
@@ -870,14 +947,18 @@ def _impute(
         speed = stats.cape_speed
         if speed is None:
             speed = config.CAPE_SPEED_PLUS3
-        return {"speed": hook.cape_speed(speed)}
+        out = {"speed": hook.cape_speed(speed)}
+        # shortcut: the imputed cape is a pooled SPEED, not a level, so its Challenge
+        # Success is the flat +3 value; derive a level from the pool if it matters.
+        out["success"] = config.CHALLENGE_SUCCESS_SCALE * config.CAPE_CHALLENGE_PLUS3
+        return out
 
     if policy == "impute-item":
         if not config.GEAR_IMPUTE_FAMILY_PIECE:
             return {}
         # Exactly one family piece covers any given skill -- the four tile the ten
-        # 3+2+3+2 -- so a candidate list of one is the expected case, and
-        # _best_in_slot's tie-break is not needed here.
+        # 3+2+3+2 -- so _best_in_slot's tie-break is not needed here. The Explorer's
+        # upgrades never get here: resolve passes only what may be assumed.
         hrid = candidates[0]
         level = stats.family_level.get(hrid)
         if level is None:

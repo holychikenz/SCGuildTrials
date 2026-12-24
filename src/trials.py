@@ -16,7 +16,7 @@ Model summary (per member ``m``, trial skill ``s``, tier ``t``)::
     effectiveTarget(t,N)= baseTarget(t) * (1 + 0.01*N) * TARGET_SCALE
     delta(m,s,t)        = level_m + guildBuildingLevels(s) - tierLevel(t)
     levelBonus          = delta*0.005 if delta >= 0 else delta*0.01
-    success(m,t)        = clamp(0.8 * (1 + levelBonus + successBonus_m), 0, 1)
+    success(m,t)        = clamp(BASE * (1 + levelBonus + successBonus_m), 0, 1)   # BASE 0.7 (Dragon patch; 0.8 before)
     workPower(m)        = level_m * (1 + efficiency_m + shrineEfficiency)  # own level
     actionSeconds(m)    = baseActionSeconds / (1 + speed_m + shrineSpeed)
     rate(m,t)           = success(m,t) * floor(workPower(m)) / actionSeconds(m)
@@ -66,7 +66,7 @@ class MemberBonuses:
     level: Optional[int]        # resolved skill level (from the sheet column)
     speed: float                # summed speed bonus (fraction)
     efficiency: float           # summed efficiency bonus (fraction)
-    success_bonus: float        # additive success bonus (enhancing tool only)
+    success_bonus: float        # additive success bonus (enhancing tool + Challenge Success)
     tool: bool                  # celestial tool checkbox (else holy baseline)
     top: bool
     bot: bool
@@ -86,8 +86,9 @@ class MemberBonuses:
     # :func:`_prepare_member` adds them at the point of use.
     shrine_speed: float = 0.0
     shrine_efficiency: float = 0.0
-    # The member's own gatheringQuantity, from :mod:`src.gear` — the rings and
-    # earrings they actually wear, in place of the flat config.GEAR_DOUBLE_CHANCE.
+    # The member's own doubling gear, from :mod:`src.gear` — gatheringQuantity on the
+    # rings and earrings they actually wear, in place of the flat
+    # config.GEAR_DOUBLE_CHANCE, plus the Explorer's pieces' double progress (any skill).
     #
     # None means "no per-item gear for this member+skill", which is the whole
     # build while config.GEAR_SOURCE_ENABLED is off, and :func:`double_chance`
@@ -120,12 +121,13 @@ def double_chance(skill: str, gear_gathering: Optional[float] = None) -> float:
     """Labyrinth-style doubleProgressChance for a member on ``skill``.
 
     While the community gathering buff is live, gathering skills carry the buff
-    plus the member's own gatheringQuantity gear; every other family carries 0.
+    plus the member's own doubling gear; every other family carries only the
+    Explorer's pieces' double progress, usually 0.
     Scales work rate by ``(1 + double_chance)`` in :func:`rate`, per the lab-sim
     formula (research/trial-messages.md).
 
     ``gear_gathering`` is the member's OWN term, resolved by :mod:`src.gear` from
-    the rings and earrings they actually wear. None — the whole build while
+    the rings, earrings and Explorer's pieces they actually wear. None — the whole build while
     ``config.GEAR_SOURCE_ENABLED`` is off — restores the flat composed
     ``config.DOUBLE_CHANCE``, which carries the ~+5% ``GEAR_DOUBLE_CHANCE``
     working assumption this argument exists to replace.
@@ -139,7 +141,8 @@ def double_chance(skill: str, gear_gathering: Optional[float] = None) -> float:
     community buff, which the flat constant could not do.
     """
     if not _is_gathering(skill):
-        return 0.0
+        # Only the Explorer's pieces' skillingChallengeDoubleProgress gets here.
+        return gear_gathering or 0.0
     if gear_gathering is None:
         # Evaluated as ONE expression, exactly as it always was. Do not decompose
         # config.DOUBLE_CHANCE into its two addends and re-add them here: it is a
@@ -400,7 +403,12 @@ def tool_bonus(
         raise _slot_mismatch(skill, item, item_skill)
     level = config.TOOL_ENHANCE_WHEN_UNKNOWN if enhance is None else enhance
     value = gear_model.effective_stat(base, per, level)
-    return (value, 0.0) if channel == "speed" else (0.0, value)
+    speed, succ = (value, 0.0) if channel == "speed" else (0.0, value)
+    # Every tool also grants Challenge Success; an enhancer keeps its enhancing
+    # success too and the two add [U].
+    cb, cp = config.TOOL_CHALLENGE_SUCCESS[item.split()[0]]
+    succ += config.CHALLENGE_SUCCESS_SCALE * gear_model.effective_stat(cb, cp, level)
+    return (speed, succ)
 
 
 def member_skill_level(member: MemberRow, skill: str) -> Optional[int]:
@@ -664,18 +672,23 @@ def _tool_terms(
                 return bonus
     # Steps 3 and 4: the manual tab's checkbox, which means Celestial (verified
     # 97% faithful against the roster) and otherwise Holy, both at the assumed +7.
+    challenge = config.CHALLENGE_SUCCESS_SCALE * (
+        config.TOOL_CHALLENGE_CELESTIAL_PLUS7
+        if tool_checkbox
+        else config.TOOL_CHALLENGE_HOLY_PLUS7
+    )
     if _is_enhancing(skill):
         return (
             0.0,
-            config.TOOL_SUCCESS_CELESTIAL_PLUS7
-            if tool_checkbox
-            else config.TOOL_SUCCESS_HOLY_PLUS7,
+            (config.TOOL_SUCCESS_CELESTIAL_PLUS7
+             if tool_checkbox
+             else config.TOOL_SUCCESS_HOLY_PLUS7) + challenge,
         )
     return (
         config.TOOL_SPEED_CELESTIAL_PLUS7
         if tool_checkbox
         else config.TOOL_SPEED_HOLY_PLUS7,
-        0.0,
+        challenge,
     )
 
 
@@ -831,7 +844,12 @@ def member_bonuses(
     if gear is None:
         speed = config.CAPE_SPEED_PLUS3  # +3 cape speed, everyone, every skill
         efficiency = 0.0
-        success_bonus = 0.0
+        # The flat cape and family piece, plus each ticked garment, also carry
+        # Challenge Success (same assumed levels as their other terms).
+        success_bonus = config.CHALLENGE_SUCCESS_SCALE * (
+            config.CAPE_CHALLENGE_PLUS3 + config.FAMILY_CHALLENGE_PLUS7
+            + config.GARMENT_CHALLENGE_PLUS7 * (bool(top) + bool(bot))
+        )
     else:
         speed, efficiency, success_bonus, gathering = gear
 
@@ -849,8 +867,9 @@ def member_bonuses(
         # scaled by the member's real house level (0.010/level).
         speed += config.HOUSE_ENHANCING_SPEED_PER_LEVEL * house_level
     else:
-        # Tool grants SPEED.
+        # Tool grants SPEED (and, since the Dragon patch, Challenge Success).
         speed += tool_speed
+        success_bonus += tool_success
         if gear is None:
             # Family piece grants efficiency.
             efficiency += config.ARMOUR_EFFICIENCY_PLUS7
@@ -1032,8 +1051,8 @@ def rate(
 
     Follows the lab-sim formula
     ``rate = success * (1 + doubleChance) * floor(workPower) / actionSeconds``.
-    The doubling chance is non-zero only for gathering skills while the
-    community gathering buff is live (see :func:`double_chance`). The guild
+    The doubling chance is the community gathering buff and gathering gear on
+    gathering skills, plus Explorer's gear on any (see :func:`double_chance`). The guild
     building's skill levels raise the success term only, never work power. A
     member with no usable level in the skill contributes 0 — a guild building
     cannot conjure a party from members who have not trained the skill.

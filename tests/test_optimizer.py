@@ -107,13 +107,14 @@ def test_scorer_total_matches_expected_credit_points_directly():
     members = _roster(16)
     scorer = optimizer.AssignmentScorer(members, SKILLS, config.TARGET_SCALE, 20)
     parties = [set(range(0, 4)), set(range(4, 8)), set(range(8, 12)), set(range(12, 16))]
-    expected = 0.0
+    per_party = []
     for s, skill in enumerate(SKILLS):
         party = [members[i] for i in sorted(parties[s])]
         result = trials.simulate_race(party, skill, config.TARGET_SCALE)
         e = trials.expected_credit_points(party, skill, result)
-        expected += result.credit_points if e is None else e
-    assert scorer.total_points(parties) == expected
+        per_party.append(result.credit_points if e is None else e)
+    # sum(), as total_points does: since 3.12 it is compensated, unlike a += loop.
+    assert scorer.total_points(parties) == sum(per_party)
 
 
 def test_scorer_total_matches_simulate_race_directly(monkeypatch):
@@ -332,7 +333,7 @@ def test_no_free_rider_left_behind(strategy):
             )
 
 
-def test_hill_climb_swaps_a_benched_member_into_a_full_party():
+def test_hill_climb_swaps_a_benched_member_into_a_full_party(pre_dragon):
     """A full party can only improve by trading a seat with the bench."""
     from tests.golden_fixture import golden_members
 
